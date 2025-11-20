@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>MONITOREO DE UTILLAJE Y REPUESTOS — v8 (online)</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={darkMode:'class'};</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#ffffff; --bg-soft:#ffffff; --line:#e5e7eb;
+    --ink:#0f172a; --muted:#64748b;
+    --accent:#1d4ed8; --accent-2:#2563eb;
+    --blue-soft:#eff6ff;           /* azul muy suave */
+    --blue-hover:#e0ecff;          /* hover sutil */
+    --thead:#1e40af;               /* azul header tabla */
+    --thead-ink:#ffffff;
+  }
+  .dark{
+    --bg:#0b1220; --bg-soft:#0f172a; --line:#1f2937;
+    --ink:#e5e7eb; --muted:#93a3b8;
+    --accent:#2b6ded; --accent-2:#3b82f6;
+    --blue-soft:#0f1a2e;           /* cebra suave en dark */
+    --blue-hover:#14213a;          /* hover en dark */
+    --thead:#143a7a;               /* header en dark */
+    --thead-ink:#e5ecff;
+  }
+  body{ background:var(--bg); color:var(--ink); }
+  header{ background:linear-gradient(180deg,var(--bg-soft),var(--bg)); border-bottom:1px solid var(--line); }
+  .card{ background:var(--bg-soft); border:1px solid var(--line); border-radius:16px; box-shadow:0 1px 0 rgba(0,0,0,.08); }
+  .btn{ background:var(--accent); color:#fff; border-radius:12px; padding:.6rem .9rem; display:inline-flex; align-items:center; gap:.5rem; }
+  .btn-ghost{ background:transparent; color:var(--accent-2); border:1px solid var(--line); border-radius:12px; padding:.45rem .75rem; }
+  .btn-outline{ background:transparent; color:var(--accent-2); border:1px solid var(--line); border-radius:12px; padding:.5rem .85rem; }
+  input, select{ background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:12px; }
+  input::placeholder{ color:var(--muted); }
+
+  /* Pills */
+  .pill{display:inline-flex;align-items:center;gap:.4rem;border-radius:9999px;padding:.15rem .55rem;font-weight:700;font-size:.8rem}
+  .ok{background:#dcfce7; color:#065f46; border:1px solid #10b981}
+  .warn{background:#fef3c7; color:#92400e; border:1px solid #f59e0b}
+  .risk{background:#fee2e2; color:#991b1b; border:1px solid #ef4444}
+  .dark .ok{background:#065f46;color:#ecfdf5}
+  .dark .warn{background:#92400e;color:#fef3c7}
+  .dark .risk{background:#7f1d1d;color:#fee2e2}
+
+  /* Tabla decorada */
+  .table-wrap{ overflow:auto; border-radius:12px; border:1px solid var(--line); }
+  table{ min-width:100%; border-collapse:separate; border-spacing:0; }
+  thead tr{ background:var(--thead); color:var(--thead-ink); }
+  thead th{ font-weight:700; letter-spacing:.01em; }
+  .sticky-th{ position:sticky; top:0; background:var(--thead); color:var(--thead-ink); z-index:1; }
+  tbody tr{ border-bottom:1px solid var(--line); transition:background-color .15s ease; }
+  tbody tr:nth-child(odd){ background:var(--blue-soft); }
+  tbody tr:hover{ background:var(--blue-hover); }
+  td, th{ padding:.55rem .75rem; }
+
+  .nota-grafico{
+    font-size:.7rem;
+    color:var(--muted);
+    text-align:center;
+  }
+  .resumen-demanda{
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px;
+    justify-content:center;
+    margin-top:4px;
+    font-size:.7rem;
+  }
+  .resumen-demanda .mini-pill{
+    background:var(--blue-soft);
+    border-radius:9999px;
+    padding:2px 8px;
+  }
+</style>
+
+<style>
+/* Centrado de columnas solicitado (Resumen y Riesgo de quiebre) */
+table.text-sm th, table.text-sm td { text-align: center !important; }
+table.w-full.text-sm th, table.w-full.text-sm td { text-align: center !important; }
+</style>
+
+
+<style>
+/* Compactar SOLO la tabla de 'Riesgo de quiebre' (usa clases w-full text-sm) */
+table.w-full.text-sm { font-size: 0.85rem !important; }
+table.w-full.text-sm th, 
+table.w-full.text-sm td { padding-top: 4px !important; padding-bottom: 4px !important; }
+</style>
+<style>
+/* Ajuste medio: filas cómodas en tabla de Riesgo de quiebre */
+#tablaRiesgo { 
+  font-size: 0.82rem !important; 
+  border-collapse: collapse;
+}
+#tablaRiesgo thead th{
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+  line-height: 1.2 !important;
+}
+#tablaRiesgo tbody td{
+  padding-top: 3px !important;
+  padding-bottom: 3px !important;
+  line-height: 1.15 !important;
+}
+</style>
+
+
+
+<style>
+/* Encabezado con azul suave y logo un poco más grande */
+header { background: var(--blue-soft); }
+header img[alt="Aceros Arequipa"] { height: 3.5rem !important; } /* antes ~h-12 (3rem) */
+</style>
+
+
+<style>
+/* ---------- Loader con blur y texto ---------- */
+body.loading #app { filter: blur(4px); transition: filter .25s ease; pointer-events: none; }
+#overlayLoader{
+  position: fixed; inset: 0; display: grid; place-items: center;
+  background: rgba(255,255,255,.55); backdrop-filter: blur(6px);
+  z-index: 9999; transition: opacity .25s ease;
+}
+#overlayLoader.hidden{ opacity:0; pointer-events:none; }
+.loaderBox{
+  background: white; padding: 18px 22px; border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.12);
+  display: flex; align-items: center; justify-content:center; flex-direction: column; gap: 10px;
+  border: 1px solid #e5e7eb;
+}
+.loader{ width: 28px; height: 28px; border-radius: 50%;
+  border: 3px solid #93c5fd; border-top-color:#1d4ed8; animation:spin 1s linear infinite; }
+.loaderText{ font-weight:600; color:#1e40af; letter-spacing:.2px; }
+
+.loaderLogo{ height:48px; width:auto; display:block; filter: drop-shadow(0 1px 0 rgba(29,78,216,.15)); }
+@media (max-width:640px){ .loaderLogo{ height:40px; } }
+
+@keyframes spin{ to{ transform: rotate(360deg);}}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', ()=>{
+  document.body.classList.add('loading');
+  // Remueve banners "Cargando datos online..." si existieran
+  const killBanners=()=>{
+    document.querySelectorAll('div,span,p').forEach(el=>{
+      const t = (el.textContent||'').trim().toLowerCase();
+      if(t.startsWith('cargando datos online')){ el.remove(); }
+    });
+  };
+  killBanners();
+  // Blur activado hasta que los datos terminen de cargar.
+</script>
+
+
+<style>
+/* ===== Vista móvil: Resumen solo Código, Estado y Ver ===== */
+@media (max-width: 640px){
+  /* Oculta columnas innecesarias (1,2,4,5,6,7) */
+  #tablaResumen th:nth-child(1), #tablaResumen td:nth-child(1),
+  #tablaResumen th:nth-child(2), #tablaResumen td:nth-child(2),
+  #tablaResumen th:nth-child(4), #tablaResumen td:nth-child(4),
+  #tablaResumen th:nth-child(5), #tablaResumen td:nth-child(5),
+  #tablaResumen th:nth-child(6), #tablaResumen td:nth-child(6),
+  #tablaResumen th:nth-child(7), #tablaResumen td:nth-child(7){
+    display: none !important;
+  }
+  /* Ajustes de tipografía y espaciado */
+  #tablaResumen td, #tablaResumen th{ padding: .5rem .65rem; font-size: .95rem; }
+  /* Código más visible */
+  #tablaResumen td:nth-child(3){ font-weight: 700; }
+  /* Botón Ver más compacto para pulgar */
+  #tablaResumen td:nth-child(9) .btn{ padding: .45rem .65rem; min-height: 36px; }
+}
+</style>
+
+
+<style>
+/* ====== Responsive: móvil y tablet ====== */
+/* Base: nada cambia en desktop (>=1025px) */
+
+/* --- Tablet (641px–1024px): mostrar Código, Descripción, Estado, Ver --- */
+@media (min-width: 641px) and (max-width: 1024px){
+  /* Oculta: 1(Gerencia),2(Proceso),5(Stock),6(Consumo prom),7(Repos) */
+  #tablaResumen th:nth-child(1), #tablaResumen td:nth-child(1),
+  #tablaResumen th:nth-child(2), #tablaResumen td:nth-child(2),
+  #tablaResumen th:nth-child(5), #tablaResumen td:nth-child(5),
+  #tablaResumen th:nth-child(6), #tablaResumen td:nth-child(6),
+  #tablaResumen th:nth-child(7), #tablaResumen td:nth-child(7){
+    display: none !important;
+  }
+  #tablaResumen td, #tablaResumen th{ padding: .55rem .75rem; font-size: .95rem; }
+  #tablaResumen td:nth-child(3){ font-weight: 700; } /* Código resaltado */
+  #tablaResumen td:nth-child(9) .btn{ padding: .5rem .8rem; min-height: 38px; }
+  /* Filtros en 3 columnas */
+  #filtros .grid{ grid-template-columns: repeat(3, minmax(0,1fr)) !important; gap: .75rem !important; }
+  #filtros input, #filtros select{ height: 42px; }
+}
+
+/* --- Móvil (<=640px): mostrar solo Código, Estado y Ver --- */
+@media (max-width: 640px){
+  #tablaResumen th:nth-child(1), #tablaResumen td:nth-child(1),
+  #tablaResumen th:nth-child(2), #tablaResumen td:nth-child(2),
+  #tablaResumen th:nth-child(4), #tablaResumen td:nth-child(4),
+  #tablaResumen th:nth-child(5), #tablaResumen td:nth-child(5),
+  #tablaResumen th:nth-child(6), #tablaResumen td:nth-child(6),
+  #tablaResumen th:nth-child(7), #tablaResumen td:nth-child(7){
+    display: none !important;
+  }
+  #tablaResumen td, #tablaResumen th{ padding: .5rem .65rem; font-size: .95rem; }
+  #tablaResumen td:nth-child(3){ font-weight: 700; }
+  #tablaResumen td:nth-child(9) .btn{ padding: .45rem .65rem; min-height: 36px; }
+
+  /* Header y acciones más compactos */
+  header img[alt="Aceros Arequipa"]{ height: 2.5rem !important; }
+  header h1{ font-size: 1.25rem !important; line-height: 1.5rem !important; }
+
+  /* Filtros en 2 columnas */
+  #filtros .grid{ grid-template-columns: 1fr 1fr !important; gap: .75rem !important; }
+  #filtros input, #filtros select{ height: 40px; }
+
+  /* Gráficos: limitar altura para evitar scroll inicial largo */
+  canvas{ max-height: 220px; }
+}
+
+/* Touch targets algo más grandes en pantallas chicas */
+@media (max-width: 1024px){
+  .btn, .btn-outline{ min-height: 40px; padding-top: .5rem; padding-bottom: .5rem; }
+}
+
+/* Evitar que las tablas desborden horizontalmente */
+#tablaResumen{ width: 100%; table-layout: auto; }
+</style>
+
+
+<style>
+/* Ocultar el banner de estado (OK XX SKU(s) online) para un look más profesional */
+#status{ display:none !important; }
+</style>
+
+
+<style>
+/* Sug OC estilo */
+#sugOc > .p-3{ border-radius: 12px; }
+</style>
+
+
+<style>
+/* ===== Responsive general (Resumen) ===== */
+/* En móvil: mostrar solo 1ª, penúltima y última columnas (Código, Estado, Ver) */
+@media (max-width: 640px){
+  table.text-sm thead th:not(:first-child):not(:nth-last-child(2)):not(:last-child),
+  table.text-sm tbody td:not(:first-child):not(:nth-last-child(2)):not(:last-child){
+    display: none !important;
+  }
+  /* Botón más cómodo */
+  table.text-sm tbody td:last-child .btn{ min-height: 36px; padding: .45rem .65rem; }
+}
+
+/* En tablet: mostrar 1ª, 2ª, penúltima y última (Código, Descripción, Estado, Ver) */
+@media (min-width: 641px) and (max-width: 1024px){
+  table.text-sm thead th:not(:first-child):not(:nth-child(2)):not(:nth-last-child(2)):not(:last-child),
+  table.text-sm tbody td:not(:first-child):not(:nth-child(2)):not(:nth-last-child(2)):not(:last-child){
+    display: none !important;
+  }
+  table.text-sm tbody td:last-child .btn{ min-height: 38px; padding: .5rem .8rem; }
+}
+
+/* Evitar desbordes horizontales y mejorar lectura en pantallas chicas */
+table.text-sm{ width:100%; table-layout:auto; }
+header img[alt="Aceros Arequipa"]{ height: 2.5rem; }
+header h1{ font-size: 1.25rem; line-height: 1.5rem; }
+</style>
+
+<style>
+/* ===== Versión mobile: Resumen solo Código, Estado y Ver ===== */
+@media (max-width: 640px){
+  /* Oculta 1(Gerencia),2(Proceso),4(Descripción),5(Stock),6(Consumo prom.),7(Repos) */
+  table.text-sm thead th:nth-child(1),
+  table.text-sm thead th:nth-child(2),
+  table.text-sm thead th:nth-child(4),
+  table.text-sm thead th:nth-child(5),
+  table.text-sm thead th:nth-child(6),
+  table.text-sm thead th:nth-child(7),
+  table.text-sm tbody td:nth-child(1),
+  table.text-sm tbody td:nth-child(2),
+  table.text-sm tbody td:nth-child(4),
+  table.text-sm tbody td:nth-child(5),
+  table.text-sm tbody td:nth-child(6),
+  table.text-sm tbody td:nth-child(7){
+    display: none !important;
+  }
+  /* Código (3) más visible y botones cómodos */
+  table.text-sm tbody td:nth-child(3){ font-weight: 700; }
+  table.text-sm tbody td:nth-child(9) .btn{ padding: .45rem .65rem; min-height: 36px; }
+}
+</style>
+<style>
+/* ===== Responsive específico para tabla Resumen ===== */
+/* MÓVIL: mostrar solo Código (3), Estado (8) y Ver (9) */
+@media (max-width: 640px){
+  #tablaResumen th, #tablaResumen td{ display: none !important; } /* ocultar todo */
+  #tablaResumen th:nth-child(3), #tablaResumen td:nth-child(3),
+  #tablaResumen th:nth-child(8), #tablaResumen td:nth-child(8),
+  #tablaResumen th:nth-child(9), #tablaResumen td:nth-child(9){
+    display: table-cell !important;
+  }
+  /* Estética móvil */
+  #tablaResumen td:nth-child(3){ font-weight: 700; }
+  #tablaResumen td:nth-child(9) .btn{ padding:.45rem .65rem; min-height:36px; }
+}
+
+/* TABLET: mostrar Código (3), Descripción (4), Estado (8) y Ver (9) */
+@media (min-width: 641px) and (max-width: 1024px){
+  #tablaResumen th, #tablaResumen td{ display: none !important; } /* ocultar todo */
+  #tablaResumen th:nth-child(3), #tablaResumen td:nth-child(3),
+  #tablaResumen th:nth-child(4), #tablaResumen td:nth-child(4),
+  #tablaResumen th:nth-child(8), #tablaResumen td:nth-child(8),
+  #tablaResumen th:nth-child(9), #tablaResumen td:nth-child(9){
+    display: table-cell !important;
+  }
+  #tablaResumen td:nth-child(9) .btn{ padding:.5rem .8rem; min-height:38px; }
+}
+</style>
+<style>
+/* ===== Fix: asegurar que la tabla de Riesgo de quiebre sea visible en móvil y tablet ===== */
+@media (max-width: 1024px){
+  #tablaRiesgo thead th, #tablaRiesgo tbody td{
+    display: table-cell !important;
+  }
+  #tablaRiesgo thead{ display: table-header-group !important; }
+  #tablaRiesgo tbody, #tablaRiesgo tr{ display: table-row-group !important; }
+}
+</style>
+<style>
+/* ===== Mobile+ polish ===== */
+/* Stack the 2x2 grid to single column on narrow screens for readability */
+@media (max-width: 640px){
+  .grid.md\:grid-cols-2{ grid-template-columns: 1fr !important; }
+
+  /* Make charts shorter on phones */
+  .h-52{ height: 12rem !important; }
+  .md\:h-64{ height: 12rem !important; }
+
+  /* Risk table as cards */
+  #tablaRiesgo thead{ display:none !important; }
+  #tablaRiesgo, #tablaRiesgo tbody, #tablaRiesgo tr, #tablaRiesgo td{ display:block; width:100%; }
+  #tablaRiesgo tr{
+    background: var(--bg-soft);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: .5rem .75rem;
+    margin-bottom: .75rem;
+  }
+  #tablaRiesgo td{
+    display:flex;
+    justify-content: space-between;
+    gap:.75rem;
+    padding:.35rem 0;
+  }
+  #tablaRiesgo td::before{
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  /* Touch targets */
+  .btn, .btn-outline{ min-height: 42px; padding-top:.55rem; padding-bottom:.55rem; }
+}
+
+/* Slightly tighter cards on tablets to fit more content */
+@media (min-width:641px) and (max-width:1024px){
+  .h-52{ height: 14rem !important; }
+}
+</style>
+<style>
+/* ===== Mobile Risk Table: keep as proper table, compact & readable ===== */
+@media (max-width: 640px){
+  /* Revert any card-mode overrides */
+  #tablaRiesgo thead{ display: table-header-group !important; }
+  #tablaRiesgo, #tablaRiesgo tbody, #tablaRiesgo tr, #tablaRiesgo td{ 
+    display: table !important; 
+  }
+  #tablaRiesgo tbody{ display: table-row-group !important; }
+  #tablaRiesgo tr{ display: table-row !important; background: transparent !important; border: 0 !important; padding: 0 !important; margin: 0 !important; }
+  #tablaRiesgo td{ display: table-cell !important; padding: 6px 8px !important; }
+  #tablaRiesgo th{ padding: 6px 8px !important; }
+  #tablaRiesgo th, #tablaRiesgo td{ font-size: 0.9rem !important; }
+  /* Alignment */
+  #tablaRiesgo td:nth-child(1), #tablaRiesgo th:nth-child(1){ text-align: left !important; }
+  #tablaRiesgo td:nth-child(n+2), #tablaRiesgo th:nth-child(n+2){ text-align: right !important; white-space: nowrap; }
+  /* Zebra rows for readability */
+  #tablaRiesgo tbody tr:nth-child(odd){ background: #f8fafc !important; }
+  #tablaRiesgo tbody tr:nth-child(even){ background: #eef2ff !important; }
+  #tablaRiesgo tbody tr td{ border-bottom: 1px solid var(--line); }
+  #tablaRiesgo tbody tr:last-child td{ border-bottom: 0; }
+}
+</style>
+<style>
+/* ===== Mobile: restaurar formato TABLA clásico para Riesgo de quiebre ===== */
+@media (max-width: 640px){
+  /* Forzar estructura de tabla completa */
+  #tablaRiesgo{ display: table !important; width: 100% !important; border-collapse: separate; border-spacing: 0; }
+  #tablaRiesgo thead{ display: table-header-group !important; }
+  #tablaRiesgo tbody{ display: table-row-group !important; }
+  #tablaRiesgo tr{ display: table-row !important; }
+  #tablaRiesgo th, #tablaRiesgo td{ display: table-cell !important; }
+
+  /* Quitar cualquier pseudo-label residual del modo tarjeta */
+  #tablaRiesgo td::before{ content: none !important; }
+
+  /* Anchos y alineación claras (como en desktop) */
+  #tablaRiesgo th:nth-child(1), #tablaRiesgo td:nth-child(1){ width: 34% !important; text-align: left !important; }
+  #tablaRiesgo th:nth-child(2), #tablaRiesgo td:nth-child(2){ width: 22% !important; text-align: right !important; white-space: nowrap; }
+  #tablaRiesgo th:nth-child(3), #tablaRiesgo td:nth-child(3){ width: 22% !important; text-align: right !important; white-space: nowrap; }
+  #tablaRiesgo th:nth-child(4), #tablaRiesgo td:nth-child(4){ width: 22% !important; text-align: right !important; white-space: nowrap; }
+
+  /* Tamaño y espaciado compacto */
+  #tablaRiesgo th, #tablaRiesgo td{ font-size: .95rem !important; padding: 8px 10px !important; }
+}
+</style>
+<style>
+/* ===== Mobile Risk Table: show header like desktop but compact ===== */
+@media (max-width: 640px){
+  /* Asegurar que el encabezado exista y se vea */
+  #tablaRiesgo thead{ 
+    display: table-header-group !important; 
+  }
+  #tablaRiesgo thead tr{
+    background: var(--primary, #123cde) !important;
+  }
+  #tablaRiesgo thead th{
+    color: #fff !important;
+    font-weight: 700 !important;
+    padding: 8px 10px !important;
+    text-align: right !important;
+    position: sticky; top: 0; z-index: 1; /* opcional: sticky en scroll */
+    white-space: nowrap;
+  }
+  #tablaRiesgo thead th:first-child{ text-align: left !important; }
+  /* Filas del cuerpo compactas y zebra como en web pero más ajustado */
+  #tablaRiesgo tbody tr:nth-child(odd){ background: #f8fafc !important; }
+  #tablaRiesgo tbody tr:nth-child(even){ background: #eef2ff !important; }
+  #tablaRiesgo td{ padding: 8px 10px !important; font-size: .95rem !important; }
+  #tablaRiesgo td:nth-child(1){ text-align: left !important; }
+  #tablaRiesgo td:nth-child(n+2){ text-align: right !important; }
+}
+</style>
+<style>
+/* ===== Mobile: tabla de Riesgo compacta y ordenada ===== */
+@media (max-width: 640px){
+  #tablaRiesgo{ width:100%; border-collapse: separate; border-spacing: 0; }
+  /* Encabezado más delgado y elegante */
+  #tablaRiesgo thead th{
+    background:#1e40af !important;  /* azul profundo */
+    color:#fff !important;
+    font-weight:700 !important;
+    font-size:.85rem !important;
+    padding:6px 8px !important;
+    line-height:1.1 !important;
+    letter-spacing:.2px;
+    position: sticky; top: 0; z-index: 1;
+  }
+  #tablaRiesgo thead th:first-child{ text-align:left !important; }
+  #tablaRiesgo thead th:nth-child(n+2){ text-align:right !important; white-space:nowrap; }
+
+  /* Cuerpo compacto, legible */
+  #tablaRiesgo td{
+    font-size:.85rem !important;
+    padding:6px 8px !important;
+    line-height:1.15 !important;
+  }
+  #tablaRiesgo td:first-child{ text-align:left !important; }
+  #tablaRiesgo td:nth-child(n+2){ text-align:right !important; white-space:nowrap; }
+
+  /* Zebra sutil + líneas guía finas */
+  #tablaRiesgo tbody tr:nth-child(odd){ background:#f9fafb !important; }
+  #tablaRiesgo tbody tr:nth-child(even){ background:#eef2ff !important; }
+  #tablaRiesgo tbody tr td{ border-bottom:1px solid #e5e7eb; }
+  #tablaRiesgo tbody tr:last-child td{ border-bottom:0; }
+
+  /* Anchos afinados */
+  #tablaRiesgo th:nth-child(1), #tablaRiesgo td:nth-child(1){ width:36%; }
+  #tablaRiesgo th:nth-child(2), #tablaRiesgo td:nth-child(2){ width:21%; }
+  #tablaRiesgo th:nth-child(3), #tablaRiesgo td:nth-child(3){ width:21%; }
+  #tablaRiesgo th:nth-child(4), #tablaRiesgo td:nth-child(4){ width:22%; }
+}
+</style>
+
+<style>
+header img[alt="Aceros Arequipa"]{ height:44px !important; width:auto !important; display:block; }
+@media (max-width:640px){ header img[alt="Aceros Arequipa"]{ height:36px !important; } }
+</style>
+
+
+<style>
+/* HARD FIX: ensure 'Riesgo de quiebre' table renders on mobile */
+@media (max-width: 640px){
+  #tablaRiesgo, #tablaRiesgo *{ display: initial; } /* reset any previous overrides */
+  #tablaRiesgo{ display: table !important; width: 100% !important; border-collapse: separate; border-spacing: 0; }
+  #tablaRiesgo thead{ display: table-header-group !important; }
+  #tablaRiesgo tbody{ display: table-row-group !important; }
+  #tablaRiesgo tr{ display: table-row !important; }
+  #tablaRiesgo th, #tablaRiesgo td{ display: table-cell !important; }
+
+  /* Compact look */
+  #tablaRiesgo thead th{
+    background:#1e40af !important; color:#fff !important; font-weight:700 !important;
+    font-size:.85rem !important; padding:6px 8px !important; line-height:1.1 !important;
+    position: sticky; top: 0; z-index: 1;
+    text-align:right !important; white-space:nowrap;
+  }
+  #tablaRiesgo thead th:first-child{ text-align:left !important; }
+  #tablaRiesgo td{ font-size:.85rem !important; padding:6px 8px !important; line-height:1.15 !important; }
+  #tablaRiesgo td:first-child{ text-align:left !important; }
+  #tablaRiesgo td:nth-child(n+2){ text-align:right !important; white-space:nowrap; }
+
+  #tablaRiesgo tbody tr:nth-child(odd){ background:#f9fafb !important; }
+  #tablaRiesgo tbody tr:nth-child(even){ background:#eef2ff !important; }
+  #tablaRiesgo tbody tr td{ border-bottom:1px solid #e5e7eb; }
+  #tablaRiesgo tbody tr:last-child td{ border-bottom:0; }
+}
+</style>
+
+
+<style>
+@media (max-width: 640px){
+  #tablaRiesgo, #tablaRiesgo thead, #tablaRiesgo tbody, #tablaRiesgo tr, #tablaRiesgo th, #tablaRiesgo td{ display: revert !important; }
+  #tablaRiesgo{ width:100% !important; border-collapse: separate; border-spacing: 0; }
+  #tablaRiesgo thead th{
+    background:#1e40af !important; color:#fff !important; font-weight:700 !important;
+    font-size:.85rem !important; padding:6px 8px !important; line-height:1.1 !important;
+    text-align:right !important; white-space:nowrap; position: sticky; top:0; z-index:1;
+  }
+  #tablaRiesgo thead th:first-child{ text-align:left !important; }
+  #tablaRiesgo td{ font-size:.85rem !important; padding:6px 8px !important; line-height:1.15 !important; }
+  #tablaRiesgo td:first-child{ text-align:left !important; }
+  #tablaRiesgo td:nth-child(n+2){ text-align:right !important; white-space:nowrap; }
+  #tablaRiesgo tbody tr:nth-child(odd){ background:#f9fafb !important; }
+  #tablaRiesgo tbody tr:nth-child(even){ background:#eef2ff !important; }
+  #tablaRiesgo tbody tr td{ border-bottom:1px solid #e5e7eb; }
+  #tablaRiesgo tbody tr:last-child td{ border-bottom:0; }
+}
+</style>
+
+
+<style>
+/* ===== Risk table: centered & tidy (desktop + mobile) ===== */
+#tablaRiesgo th, #tablaRiesgo td{
+  text-align: center !important;
+  vertical-align: middle !important;
+}
+#tablaRiesgo thead th{
+  background:#1e40af !important;
+  color:#fff !important;
+  font-weight:700 !important;
+}
+/* Compact paddings and equal widths */
+#tablaRiesgo th, #tablaRiesgo td{ padding:8px 10px !important; }
+#tablaRiesgo th:nth-child(1), #tablaRiesgo td:nth-child(1),
+#tablaRiesgo th:nth-child(2), #tablaRiesgo td:nth-child(2),
+#tablaRiesgo th:nth-child(3), #tablaRiesgo td:nth-child(3),
+#tablaRiesgo th:nth-child(4), #tablaRiesgo td:nth-child(4){
+  width:25% !important;
+}
+/* Zebra rows and subtle borders for readability */
+#tablaRiesgo tbody tr:nth-child(odd){ background:#f9fafb !important; }
+#tablaRiesgo tbody tr:nth-child(even){ background:#eef2ff !important; }
+#tablaRiesgo tbody tr td{ border-bottom:1px solid #e5e7eb; }
+#tablaRiesgo tbody tr:last-child td{ border-bottom:0; }
+/* Mobile fine-tuning */
+@media (max-width:640px){
+  #tablaRiesgo th, #tablaRiesgo td{ padding:6px 8px !important; font-size:.9rem !important; }
+  #tablaRiesgo thead th{ position: sticky; top: 0; z-index: 1; }
+}
+</style>
+
+</head>
+<body>
+<div id="overlayLoader"><div class="loaderBox"><img class="loaderLogo" alt="Aceros Arequipa" src="logo-aceros-arequipa.png"/><div class="loaderText">Sincronizando información…</div></div></div>
+<header>
+  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3">
+    <img alt="Aceros Arequipa" src="logo-aceros-arequipa.png" class="h-10 w-auto" style="height:44px;width:auto;display:block;" />
+    <h1 class="text-2xl md:text-3xl font-extrabold tracking-wide" style="color:var(--accent-2)">MONITOREO DE UTILLAJE Y REPUESTOS</h1>
+    <div class="ml-auto flex items-center gap-2">
+      <button id="reloadBtn" class="btn-outline">🔄 <span class="hidden md:inline">Recargar</span></button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 space-y-4 py-4">
+  <!-- Estado -->
+  <section id="status" class="card p-3 hidden">
+    <div id="statusText" class="text-sm"></div>
+  </section>
+
+  <!-- Filtros -->
+  <section class="card p-4">
+    <div class="grid md:grid-cols-4 gap-4 items-end">
+      <div>
+        <label class="text-xs font-semibold">Buscar (código/descr.)</label>
+        <input id="q" class="mt-1 w-full px-3 py-2" placeholder="Ej. 20001, CLAVO"/>
+      </div>
+      <div>
+        <label class="text-xs font-semibold">Gerencia</label>
+        <select id="fGer" class="mt-1 w-full px-3 py-2"><option value="">Todas</option></select>
+      </div>
+      <div>
+        <label class="text-xs font-semibold">Proceso</label>
+        <select id="fProc" class="mt-1 w-full px-3 py-2"><option value="">Todos</option></select>
+      </div>
+      <div>
+        <label class="text-xs font-semibold">Estado</label>
+        <select id="fEstado" class="mt-1 w-full px-3 py-2">
+          <option value="">Todos</option>
+          <option value="risk">Riesgo de quiebre</option>
+          <option value="warn">Advertencia &lt; SS</option>
+          <option value="over">Sobre stock</option>
+          <option value="ok">OK</option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <!-- Resumen -->
+  <section class="card p-4">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="font-bold">Resumen</h2>
+      <span id="metaMes" class="text-xs opacity-70"></span>
+    </div>
+
+    <div class="table-wrap">
+      <table id="tablaResumen" class="text-sm">
+        <thead>
+          <tr class="text-left">
+            <th class="sticky-th">Gerencia</th>
+            <th class="sticky-th hidden sm:table-cell">Proceso</th>
+            <th class="sticky-th">Código</th>
+            <th class="sticky-th hidden md:table-cell">Descripción</th>
+            <th class="sticky-th text-right">Stock</th>
+            <th class="sticky-th text-right hidden lg:table-cell">Consumo prom. (Hist.)</th>
+            <th class="sticky-th text-right hidden lg:table-cell">Repos (mes actual)</th>
+            <th class="sticky-th">Estado</th>
+            <th class="sticky-th">Detalle</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<!-- Modal detalle -->
+<dialog id="dlg" class="w-full md:w-[980px] rounded-2xl border-0 p-0">
+  <form method="dialog" class="content">
+    <div class="p-3 flex items-start justify-between" style="background:var(--accent); color:#fff">
+      <div>
+        <div id="dTitulo" class="text-base md:text-lg font-bold">COD – Descripción</div>
+        <div id="dGer" class="text-xs md:text-sm opacity-90">Gerencia</div>
+        <div id="dStock" class="text-xs md:text-sm opacity-90">Stock</div>
+        <div id="dSub" class="text-[11px] md:text-xs opacity-90">Datos</div>
+      </div>
+      <button class="btn bg-white text-slate-800" type="submit">Cerrar</button>
+    </div>
+
+    <div class="p-4 space-y-4" style="background:var(--bg); color:var(--ink)">
+
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="card p-3">
+          <div class="font-semibold mb-2">Demanda (histórica + futura)</div>
+          <div class="h-52 md:h-64"><canvas id="chDem"></canvas></div>
+          <div class="nota-grafico mt-1">
+            Azul: demanda histórica (primeros 8 meses) · Naranja: demanda futura (siguientes 10 meses)
+          </div>
+          <div class="resumen-demanda">
+            <div class="mini-pill"><span>Histórica:</span> <strong id="sumHist">—</strong></div>
+            <div class="mini-pill"><span>Futura:</span> <strong id="sumFut">—</strong></div>
+            <div class="mini-pill"><span>Prom. futura:</span> <strong id="promFut">—</strong></div>
+          </div>
+        </div>
+        <div class="card p-3">
+          <div class="font-semibold mb-2">Reposición (ingresos)</div>
+          <div class="h-52 md:h-64"><canvas id="chRep"></canvas></div>
+        </div>
+        <div class="card p-3">
+          <div class="font-semibold mb-2">Riesgo de quiebre — cálculo (sin negativos)</div>
+          <table id="tablaRiesgo" class="w-full text-sm">
+            <thead>
+              <tr><th>Mes</th><th class="text-right">Stock</th><th class="text-right">Demanda</th><th class="text-right">Reposición</th><th class="text-right">Stock proj.</th></tr>
+            </thead>
+            <tbody id="tablaCalc"></tbody>
+          </table>
+        </div>
+        <div class="card p-3">
+          <div class="font-semibold mb-2">Sugerencia de OC (inteligente)</div>
+          <div id="sugOc" class="text-sm"></div>
+        </div>
+      </div>
+</div>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function(){
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => isFinite(n) ? Number(n).toLocaleString('es-PE') : '—';
+  const clamp0 = (n) => (n=Number(n)||0) < 0 ? 0 : n;
+
+  // ===== API (ajusta si cambia tu URL) =====
+  const API_BASE = window.API_BASE || 'https://script.google.com/macros/s/AKfycbxBR1cbl9wWzGOn07csHb7ra3nBn8lvUjyJ4x-4A_cYZmbzhzAitYop18Jmysl_6llsQg/exec';
+  const ENDPOINTS = { DATA: () => `${API_BASE}?action=data` };
+
+  function setStatus(kind, msg){ /* desactivado visualmente */ console.debug('status:', kind, msg); }
+
+  // Horizonte
+  const MES_ACT = {y:2025, m:10}; // Nov-25
+  const H=5; // +5 meses
+  function addMonths(y,m,delta){ const d=new Date(y,m,1); d.setMonth(d.getMonth()+delta); return {y:d.getFullYear(), m:d.getMonth()}; }
+  const ab = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Set','Oct','Nov','Dic'];
+  const horiz = Array.from({length:H+1},(_,i)=>{ const a=addMonths(MES_ACT.y,MES_ACT.m,i); return {k: ab[a.m]+'-'+String(a.y).slice(-2)}; });
+  $('metaMes').textContent = `Mes actual: Nov-25 • Horizonte: +${H} (${horiz[horiz.length-1].k})`;
+
+  let filas = [];
+
+  async function fetchJSON(url, options){
+    const r = await fetch(url, options);
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return r.json();
+  }
+
+  async function cargarDatosOnline(){
+    try{
+      // setStatus desactivado durante load (usamos overlay)
+      const res = await fetchJSON(ENDPOINTS.DATA());
+      filas = (res && res.data) ? res.data : [];
+      poblarFiltros();
+      render();
+      // ocultar overlay al terminar de renderizar datos
+      document.body.classList.remove('loading');
+      const _ov = document.getElementById('overlayLoader');
+      if(_ov){ _ov.classList.add('hidden'); setTimeout(()=>_ov.remove(), 300); }
+      setStatus('ok', `OK ${filas.length} SKU(s) online`);
+    }catch(e){
+      console.error(e);
+      setStatus('err','No se pudo cargar data online');
+    }
+  }
+  window.addEventListener('DOMContentLoaded', cargarDatosOnline);
+  $('reloadBtn').addEventListener('click', cargarDatosOnline);
+
+  function poblarFiltros(){
+    const gers = Array.from(new Set(filas.map(f=>f.ger))).filter(Boolean).sort();
+    const procsAll = Array.from(new Set(filas.map(f=>f.proc))).filter(Boolean).sort();
+    $('fGer').innerHTML  = '<option value="">Todas</option>'+gers.map(g=>`<option>${g}</option>`).join('');
+    $('fProc').innerHTML = '<option value="">Todos</option>'+procsAll.map(p=>`<option>${p}</option>`).join('');
+  }
+
+  $('fGer').addEventListener('change', () => {
+    const g = $('fGer').value;
+    const procs = Array.from(new Set(filas.filter(f=>!g || f.ger===g).map(f=>f.proc))).filter(Boolean).sort();
+    $('fProc').innerHTML = '<option value="">Todos</option>'+procs.map(p=>`<option>${p}</option>`).join('');
+    render();
+      // ocultar overlay al terminar de renderizar datos
+      document.body.classList.remove('loading');
+      const _ov = document.getElementById('overlayLoader');
+      if(_ov){ _ov.classList.add('hidden'); setTimeout(()=>_ov.remove(), 300); }
+  });
+  ['q','fProc','fEstado'].forEach(id=>$(id).addEventListener('input', render));
+
+  function consumoPromHistorico(f){
+    const vals = Object.values(f.hist||{});
+    if(!vals.length) return 0;
+    const arr = vals.slice(0, -1).map(Number);
+    if(!arr.length) return 0;
+    return arr.reduce((a,b)=>a+(Number(b)||0),0)/arr.length;
+  }
+  function reposMesActual(f){
+    const vals = Object.values(f.repo||{});
+    return Number(vals[0]||0);
+  }
+  function estadoSku(f){
+    let stock = clamp0(f.sact);
+    let projZeroMonth = null;
+    const demandaVals = Object.values(f.demanda||{}).map(Number);
+    const repoVals = Object.values(f.repo||{}).map(Number);
+    for(let i=0;i<horiz.length;i++){
+      const dem = Number(demandaVals[i]||0);
+      const rep = Number(repoVals[i]||0);
+      stock = clamp0(stock - dem + rep);
+      if(stock===0 && projZeroMonth===null) projZeroMonth = horiz[i].k;
+    }
+    const prom = consumoPromHistorico(f);
+    if(stock===0) return {etiqueta:`Riesgo de quiebre (${projZeroMonth})`, pill:'risk'};
+    if(stock < f.ss) return {etiqueta:'Advertencia < SS', pill:'warn'};
+    if(stock > f.smax && prom===0) return {etiqueta:'Sobre stock', pill:'warn'};
+    return {etiqueta:'OK', pill:'ok'};
+  }
+
+  function render(){
+    const q = ($('q').value||'').toLowerCase();
+    const ger = $('fGer').value||'';
+    const proc = $('fProc').value||'';
+    const est  = $('fEstado').value||'';
+
+    const rows = filas.filter(f =>
+      (!q || f.sku.toLowerCase().includes(q) || (f.desc||'').toLowerCase().includes(q)) &&
+      (!ger || f.ger===ger) &&
+      (!proc || f.proc===proc)
+    );
+
+    const html = rows.map(f=>{
+      const prom = consumoPromHistorico(f);
+      const repo = reposMesActual(f);
+      const calc = estadoSku(f);
+      if(est && (
+        (est==='risk' && calc.pill!=='risk') ||
+        (est==='warn' && calc.etiqueta!=='Advertencia < SS') ||
+        (est==='over' && calc.etiqueta!=='Sobre stock') ||
+        (est==='ok' && calc.pill!=='ok')
+      )) return '';
+      return `<tr>
+        <td>${f.ger||''}</td>
+        <td class="hidden sm:table-cell">${f.proc||''}</td>
+        <td class="font-semibold" style="color:var(--accent-2)">${f.sku}</td>
+        <td class="hidden md:table-cell">${f.desc||''}</td>
+        <td class="text-right">${fmt(clamp0(f.sact))}</td>
+        <td class="text-right hidden lg:table-cell">${fmt(prom)}</td>
+        <td class="text-right hidden lg:table-cell">${fmt(repo)}</td>
+        <td><span class="pill ${calc.pill}">${calc.etiqueta}</span></td>
+        <td class="text-center"><button class="btn" onclick="ver('${f.sku}')">Ver</button></td>
+      </tr>`;
+    }).join('');
+    $('tbody').innerHTML = html || '<tr><td colspan="10" class="px-3 py-4 text-center opacity-70">Sin resultados</td></tr>';
+  }
+
+  // ===== Detalle =====
+  let chDem=null, chRep=null;
+  function destroyChart(inst){ try{ if(inst) inst.destroy(); }catch(e){} }
+  function resetCanvas(id){ const c=$(id); const p=c.parentElement; const n=c.cloneNode(false); p.replaceChild(n,c); return n.getContext('2d'); }
+
+  window.ver = async function(sku){
+    const f = filas.find(x=>x.sku===sku); if(!f) return;
+    $('dTitulo').textContent = `COD ${f.sku} — ${f.desc}`;
+    $('dGer').textContent = `Gerencia ${f.ger}`;
+    $('dStock').textContent = `Stock ${clamp0(f.sact)} ${f.um}`;
+    $('dSub').textContent = `Datos: Stock máx ${clamp0(f.smax)} • SS ${f.ss} • LT ${f.lt} días`;
+
+    const histLabels = Object.keys(f.hist||{});
+    const histVals   = histLabels.map(k => Number(f.hist[k]||0));
+    const futLabels  = Object.keys(f.demanda||{});
+    const futVals    = futLabels.map(k => Number(f.demanda[k]||0));
+
+    // Combina etiquetas y separa series histórica vs futura
+    const demLabels  = [...histLabels, ...futLabels];
+    const histSeries = demLabels.map((_, idx) => idx < histLabels.length ? histVals[idx] : null);
+    const futSeries  = demLabels.map((_, idx) => idx >= histLabels.length ? futVals[idx - histLabels.length] : null);
+
+    const repLabels = Object.keys(f.repo||{});
+    const repVals   = repLabels.map(k=> Number(f.repo[k]||0));
+
+    // Cálculos de resumen para demanda histórica y futura
+    const totalHist = histVals.reduce((acc,v)=>acc + (Number(v)||0), 0);
+    const totalFut  = futVals.reduce((acc,v)=>acc + (Number(v)||0), 0);
+    const promFut   = futVals.length ? totalFut / futVals.length : 0;
+
+    const elHist = document.getElementById('sumHist');
+    const elFut  = document.getElementById('sumFut');
+    const elProm = document.getElementById('promFut');
+    if(elHist) elHist.textContent = `${totalHist.toLocaleString('es-PE')} UN`;
+    if(elFut)  elFut.textContent  = `${totalFut.toLocaleString('es-PE')} UN`;
+    if(elProm) elProm.textContent = `${promFut.toFixed(1)} UN/mes`;
+
+    destroyChart(chDem); destroyChart(chRep);
+    const ctx1 = resetCanvas('chDem'), ctx2 = resetCanvas('chRep');
+
+    // Línea azul: demanda histórica (primeros meses)
+    // Línea naranja: demanda futura (meses siguientes)
+    chDem = new Chart(ctx1, {
+      type:'line',
+      data:{
+        labels:demLabels,
+        datasets:[
+          {
+            label:'Demanda histórica',
+            data:histSeries,
+            tension:.25,
+            pointRadius:2,
+            borderWidth:2,
+            borderColor:'#3b82f6',
+            backgroundColor:'#3b82f6'
+          },
+          {
+            label:'Demanda futura',
+            data:futSeries,
+            tension:.25,
+            pointRadius:2,
+            borderWidth:2,
+            borderColor:'#f97316',
+            backgroundColor:'#f97316'
+          }
+        ]
+      },
+      options:{
+        responsive:true,
+        maintainAspectRatio:false,
+        animation:false,
+        plugins:{
+          tooltip:{
+            callbacks:{
+              label:(ctx)=>{
+                const tipo = ctx.dataset.label || '';
+                const val = ctx.parsed.y ?? 0;
+                return `${tipo}: ${val} UN`;
+              }
+            }
+          },
+          legend:{
+            labels:{ usePointStyle:true }
+          }
+        }
+      }
+    });
+
+    chRep = new Chart(ctx2, {
+      type:'bar',
+      data:{
+        labels:repLabels,
+        datasets:[{
+          label:'Reposición programada (UN)',
+          data:repVals
+        }]
+      },
+      options:{
+        responsive:true,
+        maintainAspectRatio:false,
+        animation:false,
+        plugins:{
+          tooltip:{
+            callbacks:{
+              label:(ctx)=>{
+                const val = ctx.parsed.y ?? 0;
+                return `Reposición: ${val} UN`;
+              }
+            }
+          },
+          legend:{
+            labels:{ usePointStyle:true }
+          }
+        }
+      }
+    });
+
+    let stock = clamp0(f.sact);
+    const body = [];
+    for(let i=0;i<horiz.length;i++){
+      const dem = Number(futVals[i]||0);
+      const rep = Number(repVals[i]||0);
+      const rowStock=stock;
+      stock = clamp0(stock - dem + rep);
+      body.push(`<tr>
+        <td>${horiz[i].k}</td>
+        <td class="text-right">${fmt(rowStock)}</td>
+        <td class="text-right">${fmt(dem)}</td>
+        <td class="text-right">${fmt(rep)}</td>
+        <td class="text-right ${stock===0?'text-red-500 font-semibold':''}">${fmt(stock)}</td>
+      </tr>`);
+    }
+    $('tablaCalc').innerHTML = body.join('');
+
+    
+    
+    // ===== Sugerencia de OC inteligente (con alerta de abastecimiento del mes actual) =====
+    (function(){
+      const ltDays = Number(f.lt||0);
+      const ltMonths = Math.max(1, Math.ceil(ltDays/30)); // arribo de OC principal
+      const dem = futVals.map(v=>Number(v||0));
+      const rep = repVals.map(v=>Number(v||0));
+      const SS  = Number(f.ss||0);
+
+      const cont = $('sugOc');
+      const card = (html, warn=false)=>`<div class="p-3 rounded-xl border" style="background:${warn?'#fff7ed':'#f8fafc'};border-color:var(--line)">${html}</div>`;
+
+      // --- Alerta táctica SIEMPRE: ¿se cumple la demanda del mes actual? ---
+      const month0 = horiz[0]?.k || 'mes actual';
+      const disponible0 = clamp0(f.sact) + (rep[0]||0);
+      const falta0 = Math.max(0, (dem[0]||0) - disponible0); // lo que falta para cumplir el mes
+      
+      // --- Simulación base sin nuevas OCs (para ver riesgo vs SS) ---
+      let stock = clamp0(f.sact);
+      let minMargin = Infinity, minIdx = -1;
+      for(let i=0;i<horiz.length;i++){
+        stock = clamp0(stock - (dem[i]||0) + (rep[i]||0));
+        const margin = stock - SS;
+        if(margin < minMargin){ minMargin = margin; minIdx = i; }
+      }
+
+      // --- Construcción de mensajes ---
+      let blocks = [];
+      if(falta0 > 0){
+        blocks.push(`<div class="mb-2"><strong>Alerta táctica:</strong> para cumplir <strong>${month0}</strong> faltan <strong>${falta0}</strong> ${f.um||'UN'}. Priorizar <strong>compra/transferencia con LT reducido</strong> (ingreso dentro del mes).</div>`);
+      }
+
+      if(minMargin >= 0){
+        // No hace falta OC principal por SS, pero podría haber alerta táctica
+        if(blocks.length === 0){
+          blocks.push(`<div><span class="oc-pill">No se sugiere OC</span> <span class="oc-detalle">Con las reposiciones programadas el <strong>stock se mantiene por encima del SS</strong> en todo el horizonte considerado.</span></div>`);
+        } else {
+          blocks.push(`<div class="mt-1">No se propone OC adicional con LT estándar: pese a la alerta táctica de ${month0}, el inventario <strong>se mantiene ≥ SS</strong> en el resto del horizonte con las reposiciones programadas.</div>`);
+        }
+        cont.innerHTML = card(blocks.join(''), /*warn*/ falta0>0);
+        return;
+      }
+
+      // --- Riesgo respecto a SS; calcular OC principal (arribo tras LT) ---
+      let stock2 = clamp0(f.sact);
+      let minAfterLt = Infinity;
+      for(let i=0;i<horiz.length;i++){
+        stock2 = clamp0(stock2 - (dem[i]||0) + (rep[i]||0));
+        const margin = stock2 - SS;
+        if(i >= ltMonths && margin < minAfterLt){ minAfterLt = margin; }
+      }
+      const qtyPrincipal = Math.max(0, Math.ceil(-minAfterLt));
+      const monthRisk = horiz[minIdx]?.k || '';
+
+      blocks.push(`<div class="mb-1"><strong>Motivo:</strong> el plan actual proyecta <strong>stock &lt; SS</strong> a partir de <strong>${monthRisk}</strong>.</div>`);
+      if(qtyPrincipal>0){
+        blocks.push(`<div class="mb-1"><strong>OC principal:</strong> comprar <strong>${qtyPrincipal}</strong> ${f.um||'UN'} (LT ≈ ${ltDays} días). <em>Sustento:</em> con demanda futura y reposiciones programadas, esta cantidad mantiene el inventario <strong>≥ SS</strong> desde su llegada.</div>`);
+      }
+      if(falta0 > 0){
+        blocks.push(`<div class="mt-1">Adicionalmente, se recomienda la <strong>acción táctica</strong> detallada para <strong>${month0}</strong> dado que la OC principal no llega a tiempo.</div>`);
+      }
+
+      cont.innerHTML = card(blocks.join(''), /*warn*/ true);
+    })();
+const dlg=$('dlg'); try{ dlg.showModal(); }catch{ dlg.setAttribute('open',''); }
+  };
+
+})();</script>
+
+<script>
+// --- Fix: recarga visible y sin caché + overlay ---
+function showOverlay(){
+  document.body.classList.add('loading');
+  var ov = document.getElementById('overlayLoader');
+  if(!ov){
+    ov = document.createElement('div');
+    ov.id = 'overlayLoader';
+    ov.innerHTML = '<div class="loaderBox"><div class="loader"></div><div class="loaderText">Sincronizando información…</div></div>';
+    document.body.prepend(ov);
+  }
+  ov.classList.remove('hidden');
+}
+function hideOverlay(){
+  document.body.classList.remove('loading');
+  var ov = document.getElementById('overlayLoader');
+  if(ov){ ov.classList.add('hidden'); }
+}
+function recargar(){
+  try{
+    showOverlay();
+    // Llamar a la función de carga si existe, con "no-store" y cache-busting
+    if(typeof cargarDatosOnline === 'function'){
+      // Parchea el endpoint temporalmente para evitar caché (si usa global ENDPOINTS)
+      if(typeof ENDPOINTS === 'object' && typeof ENDPOINTS.DATA === 'function'){
+        const _orig = ENDPOINTS.DATA;
+        ENDPOINTS.DATA = () => _orig() + ( _orig().includes('?') ? '&' : '?' ) + 't=' + Date.now();
+        cargarDatosOnline().finally(()=>{ ENDPOINTS.DATA = _orig; hideOverlay(); });
+      }else{
+        cargarDatosOnline().finally(hideOverlay);
+      }
+    }else{
+      location.reload();
+    }
+  }catch(e){
+    console.error(e);
+    hideOverlay();
+    // Fallback
+    location.reload();
+  }
+}
+document.addEventListener('DOMContentLoaded', function(){
+  var btn = document.getElementById('reloadBtn');
+  if(btn){ btn.addEventListener('click', recargar); }
+});
+</script>
+
+
+<script id="strip-static-um-v1">
+(function(){
+  function findKPI(){
+    const cands = Array.from(document.querySelectorAll('p, .muted, .kpi, .subtitulo, .info-line'));
+    for (const el of cands){
+      const t = (el.textContent||'').toLowerCase();
+      if (t.includes('stock') && t.includes('lt') && t.includes('ss')) return el;
+    }
+    return null;
+  }
+  function stripUMOnce(){
+    const kpi = findKPI();
+    if (!kpi) return;
+    // Work with full textual content (merge text nodes)
+    const walker = document.createTreeWalker(kpi, NodeFilter.SHOW_TEXT, null);
+    const nodes=[]; let n; while((n=walker.nextNode())) nodes.push(n);
+    const full = nodes.map(x=>x.nodeValue).join(' ');
+
+    // Remove label tokens ("UM", "U.M.", "UMB") that precede a unit code (L, UN, KG, etc.)
+    let out = full
+      .replace(/\bU\.?M\.?\s+(?=[A-Z0-9\-]+\b)/gi, '')   // "U.M. L" -> "L"
+      .replace(/\bUMB\s+(?=[A-Z0-9\-]+\b)/gi, '')        // "UMB UN" -> "UN"
+      .replace(/\bUM\s+(?=[A-Z0-9\-]+\b)/gi, '')         // "UM UN" -> "UN"
+      // clean duplicate bullets/spaces
+      .replace(/\s*•\s*•\s*/g, ' • ')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/^\s*•\s*/,'')
+      .trim();
+
+    // Replace content with sanitized single text node
+    kpi.innerHTML = '';
+    kpi.appendChild(document.createTextNode(out));
+  }
+  function boot(){
+    stripUMOnce();
+    // Re-apply on any DOM update (e.g., cuando abres otro SKU)
+    const mo = new MutationObserver(()=>stripUMOnce());
+    mo.observe(document.body, {childList:true, subtree:true});
+  }
+  window.addEventListener('load', boot);
+})();
+</script>
+
+
+<script id="add-stock-max-into-dSub-v2">
+(function(){
+  function getSMaxFromFilas(sku){
+    try{
+      if (window.filas && Array.isArray(window.filas)){
+        const f = window.filas.find(x => (String(x.sku||'') === String(sku)));
+        if (f && typeof f.smax !== 'undefined') return Number(f.smax)||0;
+        if (f && Array.isArray(f)){
+          const val = f[7];
+          const n = Number(val);
+          if (Number.isFinite(n)) return n;
+        }
+      }
+    }catch(e){}
+    return 0;
+  }
+  function getSMaxFromTable(sku){
+    const t = document.querySelector('#tablaResumen') || document.querySelector('table.table') || document.querySelector('table');
+    if (!t) return 0;
+    let headers = Array.from(t.querySelectorAll('thead tr th'));
+    if (!headers.length){
+      const firstRow = t.querySelector('tr');
+      if (firstRow) headers = Array.from(firstRow.children);
+    }
+    if (!headers.length) return 0;
+    const idxSku  = headers.findIndex(th => /c[oó]digo|sku/i.test(th.textContent||''));
+    let idxSmax   = headers.findIndex(th => /stock\s*m[aá]x/i.test(th.textContent||''));
+    if (idxSmax < 0) idxSmax = headers.findIndex(th => /stock\s*max/i.test(th.textContent||''));
+    if (idxSmax < 0) idxSmax = 7;
+    if (idxSku < 0) return 0;
+    const rows = Array.from(t.querySelectorAll('tbody tr')).length ? Array.from(t.querySelectorAll('tbody tr')) : Array.from(t.querySelectorAll('tr')).slice(1);
+    for (const tr of rows){
+      const tds = Array.from(tr.children);
+      if ((tds[idxSku]?.textContent||'').trim() === String(sku)){
+        const v = (tds[idxSmax]?.textContent||'').replace(/[^\d\.\-]/g,'');
+        const n = Number(v);
+        return Number.isFinite(n) ? n : 0;
+      }
+    }
+    return 0;
+  }
+  function ensureStockMaxInSub(sku){
+    const el = document.getElementById('dSub') || document.querySelector('#dSub, .info-line, .kpi, .subtitulo');
+    if (!el) return;
+    let txt = el.textContent || '';
+    if (/Stock\s*m[aá]x/i.test(txt)) return;
+    let smax = getSMaxFromFilas(sku);
+    if (!smax) smax = getSMaxFromTable(sku);
+    if (!smax) return;
+    const m = txt.match(/(Stock\s+\d+(?:[.,]\d+)?)/i);
+    if (m){
+      txt = txt.replace(m[0], `${m[0]} • Stock máx ${smax}`);
+    }else{
+      txt = `${txt.trim()} • Stock máx ${smax}`;
+    }
+    el.textContent = txt;
+  }
+  function wrapVer(){
+    if (!window.ver || window.ver.__wrappedWithSmax) return;
+    const orig = window.ver;
+    async function verWrap(sku){
+      const r = await orig.apply(this, arguments);
+      try{ ensureStockMaxInSub(sku); }catch(e){}
+      return r;
+    }
+    verWrap.__wrappedWithSmax = true;
+    window.ver = verWrap;
+  }
+  function boot(){
+    wrapVer();
+    const title = (document.querySelector('h1')||document.body).textContent||'';
+    const m = title.match(/COD\s*(\d{3,})/);
+    if (m) ensureStockMaxInSub(m[1]);
+  }
+  window.addEventListener('load', boot);
+})();
+</script>
+
+
+<script id="oc-inteligente-core-v1">
+(function(){
+  function clamp0(x){ x = Number(x||0); return (isFinite(x) && x>0)? x : 0; }
+  function daysUntil(d){ const now=new Date(); return Math.max(0, Math.ceil((d.getTime()-now.getTime())/86400000)); }
+  function daysLeftThisMonth(){ const now=new Date(); const startNext=new Date(now.getFullYear(), now.getMonth()+1, 1); return daysUntil(startNext); }
+  function daysLeftNextMonth(){ const now=new Date(); const endNext=new Date(now.getFullYear(), now.getMonth()+2, 0); return daysUntil(endNext); }
+  function fmtUrgentLT(days){ return days<=1 ? '≤ 1 día' : `≤ ${days} días`; }
+  function pill(txt){ return `<span class="oc-pill">${txt}</span>`; }
+  function card(html, warn){ return `<div class="p-3 rounded-xl border" style="background:${warn?'#fff7ed':'#f8fafc'};border-color:var(--line)">${html}</div>`; }
+
+  function computeAndRender(){
+    const host = document.getElementById('sugOc');
+    if(!host) return;
+    const skuMatch = ((document.querySelector('h1')||document.body).textContent||'').match(/COD\s*(\d{3,})/);
+    const sku = skuMatch ? skuMatch[1] : null;
+    const filas = (window.filas && Array.isArray(window.filas)) ? window.filas : [];
+    const f = sku ? (filas.find(r => String(r.sku||'')===String(sku)) || filas[0] || {}) : (filas[0] || {});
+
+    const horiz  = window.horiz || window.__horiz || [];
+    const fut    = window.futVals || window.__futVals || [];
+    const repo   = window.repVals || window.__repVals || [];
+
+    const ltDays   = Number(f.lt||0);
+    const ltMonths = Math.max(1, Math.ceil(ltDays/30));
+    const dem      = fut.map(v=>Number(v||0));
+    const rep      = repo.map(v=>Number(v||0));
+    const SACT     = clamp0(f.sact);
+    const SMAX     = Number(f.smax||0);
+    const UN       = (f.um||'UN').toUpperCase();
+    const MOQ      = Number(f.moq||0) || 0;
+    const MULT     = Number(f.mult||0) || 0;
+
+    const m0Label  = horiz[0]?.k || 'mes actual';
+    const m1Label  = horiz[1]?.k || 'próx. mes';
+    const arrIdx   = Math.min((horiz.length? horiz.length-1:0), ltMonths-1);
+    const arrLabel = horiz[arrIdx]?.k || `M+${ltMonths}`;
+
+    const disp0   = SACT + (rep[0]||0);
+    const falta0  = Math.max(0, (dem[0]||0) - disp0);
+    let falta1 = 0;
+    if (arrIdx > 1){
+      const disp1 = clamp0(disp0 - (dem[0]||0)) + (rep[1]||0);
+      falta1 = Math.max(0, (dem[1]||0) - disp1);
+    }
+
+    const urgentLT0 = daysLeftThisMonth();
+    const urgentLT1 = daysLeftNextMonth();
+
+    let stockArr = SACT;
+    for (let i=0; i<=arrIdx && i<dem.length; i++){
+      stockArr = clamp0(stockArr - (dem[i]||0) + (rep[i]||0));
+    }
+    let qtyToSmax = Math.max(0, Math.ceil(SMAX - stockArr));
+    if (qtyToSmax>0){
+      if (MOQ>0) qtyToSmax = Math.max(qtyToSmax, MOQ);
+      if (MULT>1) qtyToSmax = Math.ceil(qtyToSmax/MULT)*MULT;
+    }
+
+    const blocks = [];
+    blocks.push(`<div class="mb-2"><strong>Política:</strong> <em>Order-Up-To Stock Máximo</em> (sin SS). Si el stock está por debajo de Smax, reponer lo necesario para alcanzar Smax al arribo.</div>`);
+
+    if (falta0>0) blocks.push(`<div class="mb-1"><strong>Alerta táctica ${m0Label}:</strong> faltan <strong>${falta0}</strong> ${UN}. Sugerido <strong>OC urgente</strong> con ${pill(\`LT ${fmtUrgentLT(urgentLT0)}\`)} por <strong>${falta0}</strong> ${UN}.</div>`);
+    if (falta1>0) blocks.push(`<div class="mb-1"><strong>Alerta táctica ${m1Label}:</strong> faltan <strong>${falta1}</strong> ${UN}. Sugerido <strong>OC urgente</strong> con ${pill(\`LT ${fmtUrgentLT(urgentLT1)}\`)} por <strong>${falta1}</strong> ${UN}.</div>`);
+    if (falta0===0 && falta1===0) blocks.push(`<div class="mb-1">No hay faltantes antes del arribo estándar. La demanda queda <strong>cubierta</strong> con stock y reposiciones existentes.</div>`);
+
+    if (qtyToSmax>0){
+      blocks.push(`
+        <div class="flex items-center gap-2 mt-2">
+          <div><strong>Orden principal (relleno a Smax):</strong> ${qtyToSmax} ${UN}</div>
+          ${ltDays? pill(\`LT ${ltDays} días\`) : ''}
+          ${pill(\`Llega ~ ${arrLabel}\`)}
+        </div>
+        <div class="opacity-80 mt-1"><em>Al llegar en ${arrLabel}, esta OC deja el stock en <strong>Smax=${SMAX}</strong>.</em></div>
+      `);
+    } else {
+      blocks.push(`<div class="mt-2">No se sugiere OC principal: el stock proyectado al arribo ya está en <strong>Smax</strong>.</div>`);
+    }
+
+    host.innerHTML = card(blocks.join(''), (falta0>0 || falta1>0));
+  }
+
+  function attach(){
+    if (window.ver && !window.ver.__ocCoreHooked){
+      const orig = window.ver;
+      window.ver = async function(){
+        const r = await orig.apply(this, arguments);
+        try{ computeAndRender(); }catch(_){}
+        return r;
+      };
+      window.ver.__ocCoreHooked = true;
+    }
+    computeAndRender();
+    const target = document.getElementById('detalle') || document.body;
+    const mo = new MutationObserver(()=>computeAndRender());
+    mo.observe(target, {childList:true, subtree:true, characterData:true});
+  }
+
+  window.addEventListener('load', attach);
+})();
+</script>
+<style>
+  #sugOc .oc-pill{
+    display:inline-flex;
+    align-items:center;
+    border-radius:9999px;
+    padding:2px 8px;
+    font-size:.85rem;
+    font-weight:600;
+    border:1px solid #bfdbfe;
+    background:#dbeafe;
+    color:#1e3a8a;
+    margin-right:4px;
+  }
+  #sugOc .oc-detalle{
+    font-size:.85rem;
+    color:var(--muted);
+  }
+</style>
+
+</body>
+</html>
